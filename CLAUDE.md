@@ -103,36 +103,46 @@ Git tag: `v0.0.1`
 
 Git tag: `v0.0.2`
 
-## Next Milestone
-
 ### v0.0.3 — Track Data Model
 
+- `Track` data model introduced
+- Stable track ID
+- Track name
+- Source audio file
+- Volume state
+- Pan state
+- Mute state
+- Solo state
+- `MainComponent` owns and coordinates the `Track`
+- No changes to `AudioEngine` or `WaveformDisplay` behavior
+- Exactly one active track remains supported
+
+Git tag: `v0.0.3`
+
+## Next Milestone
+
+### v0.0.4 — Track Controls
+
 Goal:
-Introduce a Track data model so the currently loaded audio is represented as a musical track rather than only as a loose audio file.
+Create a visual TrackComponent for the current Track and begin connecting track state to playback behavior.
 
-Important architectural rule:
-Track is a data model and must NOT own AudioEngine or AudioTransportSource.
-
-For v0.0.3, Track should contain:
-- stable ID
-- name
-- source audio file
-- volume value
-- pan value
-- mute state
-- solo state
-
-The application will still support exactly one active track.
+Planned scope:
+- Track name display
+- Volume control
+- Pan control
+- Mute button
+- Solo button
+- Connect volume to actual playback gain if clean
+- Investigate proper stereo panning without introducing premature mixer architecture
 
 Do NOT implement yet:
-- TrackComponent
-- volume/pan UI
-- actual gain/panning DSP
 - multiple tracks
-- track creation/removal
 - mixer
 - effects
 - MIDI
 - AI
+- recording
+- project saving
+- VST hosting
 
 Those belong to later milestones.
