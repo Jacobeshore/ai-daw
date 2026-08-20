@@ -93,12 +93,46 @@ For significant architectural changes:
 
 Git tag: `v0.0.1`
 
-## Next Milestone
-
 ### v0.0.2 — Waveform and Transport Visualization
 
-Planned features:
-- Visualize loaded audio waveform
-- Display moving playhead during playback
-- Display current playback time
-- Allow seeking through the waveform
+- Waveform visualization using `AudioThumbnail`
+- Moving playhead
+- Current playback time
+- Click-to-seek while stopped or playing
+- Preserved v0.0.1 playback behavior
+
+Git tag: `v0.0.2`
+
+## Next Milestone
+
+### v0.0.3 — Track Data Model
+
+Goal:
+Introduce a Track data model so the currently loaded audio is represented as a musical track rather than only as a loose audio file.
+
+Important architectural rule:
+Track is a data model and must NOT own AudioEngine or AudioTransportSource.
+
+For v0.0.3, Track should contain:
+- stable ID
+- name
+- source audio file
+- volume value
+- pan value
+- mute state
+- solo state
+
+The application will still support exactly one active track.
+
+Do NOT implement yet:
+- TrackComponent
+- volume/pan UI
+- actual gain/panning DSP
+- multiple tracks
+- track creation/removal
+- mixer
+- effects
+- MIDI
+- AI
+
+Those belong to later milestones.
