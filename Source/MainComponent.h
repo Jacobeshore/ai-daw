@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "AudioEngine.h"
+#include "WaveformDisplay.h"
 
 class MainComponent : public juce::AudioAppComponent,
                       private juce::Timer
@@ -32,6 +33,9 @@ private:
     juce::TextButton stopButton  { "Stop" };
 
     std::unique_ptr<juce::FileChooser> fileChooser;
+
+    WaveformDisplay waveformDisplay;
+    juce::Label positionLabel;
 
     juce::Label filenameLabel;
     juce::Label durationLabel;

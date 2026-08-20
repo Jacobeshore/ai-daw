@@ -25,6 +25,10 @@ public:
     double        getSampleRate() const;
     int           getNumChannels() const;
 
+    // Transport position, in seconds.
+    double getCurrentPosition() const;
+    void   setPosition (double seconds);   // clamped to [0, duration]
+
     // juce::AudioSource interface — called by the device on the audio thread
     void prepareToPlay (int samplesPerBlockExpected, double sampleRate) override;
     void getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill) override;

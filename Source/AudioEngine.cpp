@@ -41,7 +41,12 @@ void AudioEngine::play()
 {
     if (readerSource != nullptr)
     {
-        transportSource.setPosition (0.0);
+        // Only rewind if the previous playback ran to completion — this
+        // preserves "replay after reaching end" while still allowing
+        // playback to resume from a seeked position.
+        if (transportSource.hasStreamFinished())
+            transportSource.setPosition (0.0);
+
         transportSource.start();
     }
 }
@@ -58,6 +63,19 @@ juce::String AudioEngine::getFilename()    const { return filename; }
 double       AudioEngine::getDuration()    const { return fileDuration; }
 double       AudioEngine::getSampleRate()  const { return fileSampleRate; }
 int          AudioEngine::getNumChannels() const { return fileNumChannels; }
+
+double AudioEngine::getCurrentPosition() const
+{
+    return transportSource.getCurrentPosition();
+}
+
+void AudioEngine::setPosition (double seconds)
+{
+    if (readerSource == nullptr)
+        return;
+
+    transportSource.setPosition (juce::jlimit (0.0, fileDuration, seconds));
+}
 
 void AudioEngine::prepareToPlay (int samplesPerBlockExpected, double sampleRate)
 {

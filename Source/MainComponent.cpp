@@ -1,10 +1,29 @@
 #include "MainComponent.h"
 
+namespace
+{
+    // Formats seconds as mm:ss.mmm, e.g. 00:32.481
+    juce::String formatTime (double seconds)
+    {
+        if (seconds < 0.0)
+            seconds = 0.0;
+
+        int totalMillis = juce::roundToInt (seconds * 1000.0);
+        int minutes = totalMillis / 60000;
+        int secs    = (totalMillis / 1000) % 60;
+        int millis  = totalMillis % 1000;
+
+        return juce::String::formatted ("%02d:%02d.%03d", minutes, secs, millis);
+    }
+}
+
 MainComponent::MainComponent()
 {
     addAndMakeVisible (loadButton);
     addAndMakeVisible (playButton);
     addAndMakeVisible (stopButton);
+    addAndMakeVisible (waveformDisplay);
+    addAndMakeVisible (positionLabel);
     addAndMakeVisible (filenameLabel);
     addAndMakeVisible (durationLabel);
     addAndMakeVisible (sampleRateLabel);
@@ -13,6 +32,8 @@ MainComponent::MainComponent()
     loadButton.onClick = [this] { loadAudio(); };
     playButton.onClick = [this] { engine.play(); };
     stopButton.onClick = [this] { engine.stop(); };
+
+    waveformDisplay.onSeek = [this] (double seconds) { engine.setPosition (seconds); };
 
     playButton.setEnabled (false);
     stopButton.setEnabled (false);
@@ -24,15 +45,16 @@ MainComponent::MainComponent()
         label.setFont (juce::Font (15.0f));
     };
 
+    setupLabel (positionLabel,   "00:00.000 / 00:00.000");
     setupLabel (filenameLabel,   "Filename: —");
     setupLabel (durationLabel,   "Duration: —");
     setupLabel (sampleRateLabel, "Sample Rate: —");
     setupLabel (channelsLabel,   "Channels: —");
 
-    setSize (480, 300);
+    setSize (560, 420);
     setAudioChannels (0, 2);
 
-    startTimerHz (10);
+    startTimerHz (30);
 }
 
 MainComponent::~MainComponent()
@@ -74,6 +96,13 @@ void MainComponent::resized()
 
     area.removeFromTop (20);
 
+    waveformDisplay.setBounds (area.removeFromTop (140));
+
+    area.removeFromTop (10);
+    positionLabel.setBounds (area.removeFromTop (24));
+
+    area.removeFromTop (10);
+
     const int rowH = 28;
     filenameLabel  .setBounds (area.removeFromTop (rowH));
     durationLabel  .setBounds (area.removeFromTop (rowH));
@@ -86,6 +115,26 @@ void MainComponent::timerCallback()
     bool loaded = engine.isFileLoaded();
     playButton.setEnabled (loaded);
     stopButton.setEnabled (loaded && engine.isPlaying());
+
+    if (! loaded)
+        return;
+
+    double position = engine.getCurrentPosition();
+    double duration  = engine.getDuration();
+
+    // If playback just ran to completion, snap the position (and therefore
+    // the playhead) back to the start rather than leaving it sitting at
+    // the end until the next Play press.
+    if (! engine.isPlaying() && duration > 0.0 && position >= duration)
+    {
+        engine.setPosition (0.0);
+        position = 0.0;
+    }
+
+    waveformDisplay.setPlayheadPosition (position);
+
+    positionLabel.setText (formatTime (position) + " / " + formatTime (duration),
+                           juce::dontSendNotification);
 }
 
 void MainComponent::loadAudio()
@@ -104,7 +153,10 @@ void MainComponent::loadAudio()
             {
                 juce::String errorMessage;
                 if (engine.loadFile (result, errorMessage))
+                {
                     updateInfoLabels();
+                    waveformDisplay.setAudioFile (result, engine.getDuration());
+                }
                 else
                     juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
                                                            "Load Failed", errorMessage);

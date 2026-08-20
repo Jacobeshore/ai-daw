@@ -15,6 +15,7 @@ target_sources(AiDaw PRIVATE
     Source/Main.cpp
     Source/MainComponent.cpp
     Source/AudioEngine.cpp
+    Source/WaveformDisplay.cpp
 )
 
 target_compile_definitions(AiDaw PRIVATE
