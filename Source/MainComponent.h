@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "AudioEngine.h"
 #include "WaveformDisplay.h"
+#include "Track.h"
 
 class MainComponent : public juce::AudioAppComponent,
                       private juce::Timer
@@ -27,6 +28,7 @@ private:
     void updateInfoLabels();
 
     AudioEngine engine;
+    Track track;
 
     juce::TextButton loadButton  { "Load Audio" };
     juce::TextButton playButton  { "Play" };

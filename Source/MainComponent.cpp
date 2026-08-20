@@ -154,6 +154,9 @@ void MainComponent::loadAudio()
                 juce::String errorMessage;
                 if (engine.loadFile (result, errorMessage))
                 {
+                    track.setSourceFile (result);
+                    track.setName (result.getFileNameWithoutExtension());
+
                     updateInfoLabels();
                     waveformDisplay.setAudioFile (result, engine.getDuration());
                 }
