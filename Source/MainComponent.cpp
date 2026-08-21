@@ -22,6 +22,7 @@ MainComponent::MainComponent()
     addAndMakeVisible (loadButton);
     addAndMakeVisible (playButton);
     addAndMakeVisible (stopButton);
+    addAndMakeVisible (trackComponent);
     addAndMakeVisible (waveformDisplay);
     addAndMakeVisible (positionLabel);
     addAndMakeVisible (filenameLabel);
@@ -34,6 +35,28 @@ MainComponent::MainComponent()
     stopButton.onClick = [this] { engine.stop(); };
 
     waveformDisplay.onSeek = [this] (double seconds) { engine.setPosition (seconds); };
+
+    trackComponent.onVolumeChanged = [this] (float volume)
+    {
+        track.setVolume (volume);
+        updateEngineGain();
+    };
+    trackComponent.onPanChanged = [this] (float pan)
+    {
+        track.setPan (pan);
+    };
+    trackComponent.onMuteToggled = [this] (bool shouldBeMuted)
+    {
+        track.setMuted (shouldBeMuted);
+        updateEngineGain();
+    };
+    trackComponent.onSoloToggled = [this] (bool shouldBeSoloed)
+    {
+        track.setSoloed (shouldBeSoloed);
+    };
+
+    syncTrackComponentFromTrack();
+    updateEngineGain();
 
     playButton.setEnabled (false);
     stopButton.setEnabled (false);
@@ -51,7 +74,7 @@ MainComponent::MainComponent()
     setupLabel (sampleRateLabel, "Sample Rate: —");
     setupLabel (channelsLabel,   "Channels: —");
 
-    setSize (560, 420);
+    setSize (560, 540);
     setAudioChannels (0, 2);
 
     startTimerHz (30);
@@ -93,6 +116,10 @@ void MainComponent::resized()
     playButton .setBounds (buttonRow.removeFromLeft (80));
     buttonRow.removeFromLeft (10);
     stopButton .setBounds (buttonRow.removeFromLeft (80));
+
+    area.removeFromTop (20);
+
+    trackComponent.setBounds (area.removeFromTop (110));
 
     area.removeFromTop (20);
 
@@ -158,6 +185,8 @@ void MainComponent::loadAudio()
                     track.setName (result.getFileNameWithoutExtension());
 
                     updateInfoLabels();
+                    syncTrackComponentFromTrack();
+                    updateEngineGain();
                     waveformDisplay.setAudioFile (result, engine.getDuration());
                 }
                 else
@@ -180,4 +209,18 @@ void MainComponent::updateInfoLabels()
     durationLabel  .setText ("Duration: "    + fmt (engine.getDuration()),                juce::dontSendNotification);
     sampleRateLabel.setText ("Sample Rate: " + juce::String (engine.getSampleRate()) + " Hz", juce::dontSendNotification);
     channelsLabel  .setText ("Channels: "    + juce::String (engine.getNumChannels()),    juce::dontSendNotification);
+}
+
+void MainComponent::updateEngineGain()
+{
+    engine.setGain (track.isMuted() ? 0.0f : track.getVolume());
+}
+
+void MainComponent::syncTrackComponentFromTrack()
+{
+    trackComponent.setTrackName (track.getName());
+    trackComponent.setVolume (track.getVolume());
+    trackComponent.setPan (track.getPan());
+    trackComponent.setMuted (track.isMuted());
+    trackComponent.setSoloed (track.isSoloed());
 }

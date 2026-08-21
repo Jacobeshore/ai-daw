@@ -77,6 +77,9 @@ void AudioEngine::setPosition (double seconds)
     transportSource.setPosition (juce::jlimit (0.0, fileDuration, seconds));
 }
 
+void  AudioEngine::setGain (float gain) { transportSource.setGain (gain); }
+float AudioEngine::getGain() const      { return transportSource.getGain(); }
+
 void AudioEngine::prepareToPlay (int samplesPerBlockExpected, double sampleRate)
 {
     transportSource.prepareToPlay (samplesPerBlockExpected, sampleRate);

@@ -29,6 +29,10 @@ public:
     double getCurrentPosition() const;
     void   setPosition (double seconds);   // clamped to [0, duration]
 
+    // Linear output gain. Encapsulates AudioTransportSource::setGain/getGain.
+    void  setGain (float gain);
+    float getGain() const;
+
     // juce::AudioSource interface — called by the device on the audio thread
     void prepareToPlay (int samplesPerBlockExpected, double sampleRate) override;
     void getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill) override;

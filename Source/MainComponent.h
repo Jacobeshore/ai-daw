@@ -5,6 +5,7 @@
 #include "AudioEngine.h"
 #include "WaveformDisplay.h"
 #include "Track.h"
+#include "TrackComponent.h"
 
 class MainComponent : public juce::AudioAppComponent,
                       private juce::Timer
@@ -26,6 +27,8 @@ private:
     void timerCallback() override;
     void loadAudio();
     void updateInfoLabels();
+    void updateEngineGain();
+    void syncTrackComponentFromTrack();
 
     AudioEngine engine;
     Track track;
@@ -36,6 +39,7 @@ private:
 
     std::unique_ptr<juce::FileChooser> fileChooser;
 
+    TrackComponent trackComponent;
     WaveformDisplay waveformDisplay;
     juce::Label positionLabel;
 
