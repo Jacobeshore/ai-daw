@@ -119,30 +119,42 @@ Git tag: `v0.0.2`
 
 Git tag: `v0.0.3`
 
-## Next Milestone
-
 ### v0.0.4 — Track Controls
 
-Goal:
-Create a visual TrackComponent for the current Track and begin connecting track state to playback behavior.
-
-Planned scope:
+- Dedicated `TrackComponent`
 - Track name display
 - Volume control
 - Pan control
 - Mute button
 - Solo button
-- Connect volume to actual playback gain if clean
-- Investigate proper stereo panning without introducing premature mixer architecture
+- Real playback volume control through `AudioEngine` gain
+- Real mute behavior while preserving stored `Track` volume
+- Solo stored as state only (not yet wired to playback behavior)
+- Pan stored as state only (not yet wired to playback behavior)
+- `TrackComponent` remains decoupled from `AudioEngine`
+- `MainComponent` remains the coordinator
+
+Git tag: `v0.0.4`
+
+## Next Milestone
+
+### v0.0.5 — Multitrack Playback Foundation
+
+Goal:
+Move from exactly one active Track to multiple Tracks that can play in synchronization on a shared timeline.
+
+Do not design the implementation yet.
 
 Do NOT implement yet:
-- multiple tracks
-- mixer
 - effects
+- EQ
+- compressor
+- reverb
 - MIDI
 - AI
 - recording
-- project saving
+- project save/load
 - VST hosting
+- advanced mixer architecture
 
 Those belong to later milestones.
