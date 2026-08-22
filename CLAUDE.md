@@ -136,25 +136,55 @@ Git tag: `v0.0.3`
 
 Git tag: `v0.0.4`
 
-## Next Milestone
-
 ### v0.0.5 — Multitrack Playback Foundation
 
+- Multiple synchronized audio tracks
+- `TrackPlayer` as the per-track playback layer
+- `MixerAudioSource` for summing tracks
+- Global project transport independent of any single track
+- Atomic sample-based project position and duration
+- Shared Play / Stop / Seek
+- Support for tracks with different durations
+- Shorter tracks becoming silent at EOF while longer tracks continue
+- Seeking backward after EOF restoring shorter-track playback
+- Shared project-time waveform scale across every track
+- `TimelineMapping` helper
+- `TrackRow` grouping for `Track` + `TrackComponent` + `WaveformDisplay`
+- Independent per-track volume and mute
+- Solo-In-Place behavior
+- Add Track restricted while playback is active
+- Pan remains state-only
+- All audio sources still begin at project time 0
+
+Git tag: `v0.0.5`
+
+## Next Milestone
+
+### v0.0.6 — Clip / Region Model
+
 Goal:
-Move from exactly one active Track to multiple Tracks that can play in synchronization on a shared timeline.
+Separate the concept of a Track from the audio placed on that Track.
+
+Introduce a minimal Clip/Region data model so audio can eventually have:
+- a source file
+- a project start time
+- a source offset
+- a duration
 
 Do not design the implementation yet.
 
 Do NOT implement yet:
+- clip dragging
+- trimming
+- splitting
+- crossfades
+- snapping
+- automation
 - effects
-- EQ
-- compressor
-- reverb
 - MIDI
 - AI
 - recording
 - project save/load
 - VST hosting
-- advanced mixer architecture
 
 Those belong to later milestones.
