@@ -2,3 +2,6 @@ build/
 .DS_Store
 *.user
 .vscode/settings.json
+
+# Claude Code local settings
+.claude/settings.local.json
