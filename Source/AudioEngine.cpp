@@ -1,4 +1,5 @@
 #include "AudioEngine.h"
+#include <cmath>
 
 AudioEngine::AudioEngine()
 {
@@ -7,95 +8,188 @@ AudioEngine::AudioEngine()
 
 AudioEngine::~AudioEngine()
 {
-    transportSource.setSource (nullptr);
+    mixer.removeAllInputs();
 }
 
-bool AudioEngine::loadFile (const juce::File& file, juce::String& errorMessage)
+bool AudioEngine::loadTrack (const juce::Uuid& trackId, const juce::File& file, juce::String& errorMessage)
 {
-    auto* reader = formatManager.createReaderFor (file);
-    if (reader == nullptr)
+    if (projectPlaying.load (std::memory_order_relaxed))
     {
-        errorMessage = "Could not read file: unsupported format or corrupt file.";
+        errorMessage = "Cannot load audio while the project is playing.";
         return false;
     }
 
-    auto newReaderSource = std::make_unique<juce::AudioFormatReaderSource> (reader, true);
+    auto* existing = findTrackPlayer (trackId);
+    std::unique_ptr<TrackPlayer> newPlayer;
+    TrackPlayer* player = existing;
 
-    transportSource.stop();
-    transportSource.setSource (nullptr);
-    readerSource.reset();
+    if (player == nullptr)
+    {
+        newPlayer = std::make_unique<TrackPlayer> (trackId);
+        player = newPlayer.get();
+    }
 
-    // Pass the file's native sample rate so AudioTransportSource handles resampling.
-    transportSource.setSource (newReaderSource.get(), 0, nullptr, reader->sampleRate);
+    if (! player->loadFile (file, formatManager, errorMessage))
+        return false;
 
-    filename        = file.getFileName();
-    fileSampleRate  = reader->sampleRate;
-    fileNumChannels = static_cast<int> (reader->numChannels);
-    fileDuration    = static_cast<double> (reader->lengthInSamples) / reader->sampleRate;
+    if (newPlayer != nullptr)
+    {
+        // AudioEngine owns TrackPlayer lifetime via trackPlayers; the mixer
+        // must never delete it itself.
+        mixer.addInputSource (newPlayer.get(), false);
+        trackPlayers.push_back (std::move (newPlayer));
+    }
 
-    readerSource = std::move (newReaderSource);
+    recomputeProjectDuration();
     return true;
 }
 
 void AudioEngine::play()
 {
-    if (readerSource != nullptr)
-    {
-        // Only rewind if the previous playback ran to completion — this
-        // preserves "replay after reaching end" while still allowing
-        // playback to resume from a seeked position.
-        if (transportSource.hasStreamFinished())
-            transportSource.setPosition (0.0);
+    if (trackPlayers.empty())
+        return;
 
-        transportSource.start();
+    if (projectPositionSamples.load (std::memory_order_relaxed) >=
+        projectDurationSamples.load (std::memory_order_relaxed))
+    {
+        setProjectPosition (0.0);
     }
+
+    for (auto& player : trackPlayers)
+        player->play();
+
+    projectPlaying.store (true, std::memory_order_relaxed);
 }
 
 void AudioEngine::stop()
 {
-    transportSource.stop();
+    for (auto& player : trackPlayers)
+        player->stop();
+
+    projectPlaying.store (false, std::memory_order_relaxed);
 }
 
-bool AudioEngine::isPlaying() const   { return transportSource.isPlaying(); }
-bool AudioEngine::isFileLoaded() const { return readerSource != nullptr; }
-
-juce::String AudioEngine::getFilename()    const { return filename; }
-double       AudioEngine::getDuration()    const { return fileDuration; }
-double       AudioEngine::getSampleRate()  const { return fileSampleRate; }
-int          AudioEngine::getNumChannels() const { return fileNumChannels; }
-
-double AudioEngine::getCurrentPosition() const
+bool AudioEngine::isProjectPlaying() const
 {
-    return transportSource.getCurrentPosition();
+    return projectPlaying.load (std::memory_order_relaxed);
 }
 
-void AudioEngine::setPosition (double seconds)
+double AudioEngine::getProjectPosition() const
 {
-    if (readerSource == nullptr)
-        return;
+    if (deviceSampleRate <= 0.0)
+        return 0.0;
 
-    transportSource.setPosition (juce::jlimit (0.0, fileDuration, seconds));
+    return (double) projectPositionSamples.load (std::memory_order_relaxed) / deviceSampleRate;
 }
 
-void  AudioEngine::setGain (float gain) { transportSource.setGain (gain); }
-float AudioEngine::getGain() const      { return transportSource.getGain(); }
+void AudioEngine::setProjectPosition (double seconds)
+{
+    double duration = getProjectDuration();
+    double clamped  = juce::jlimit (0.0, duration, seconds);
+
+    if (deviceSampleRate > 0.0)
+        projectPositionSamples.store ((int64_t) std::llround (clamped * deviceSampleRate),
+                                       std::memory_order_relaxed);
+
+    bool playing = projectPlaying.load (std::memory_order_relaxed);
+
+    for (auto& player : trackPlayers)
+    {
+        player->setPosition (clamped);
+
+        // A shorter track may have auto-stopped when it previously reached
+        // its own EOF. Re-issuing play() (a no-op if already playing) is
+        // what makes it audible again after a backward seek.
+        if (playing)
+            player->play();
+    }
+}
+
+double AudioEngine::getProjectDuration() const
+{
+    if (deviceSampleRate <= 0.0)
+        return 0.0;
+
+    return (double) projectDurationSamples.load (std::memory_order_relaxed) / deviceSampleRate;
+}
+
+void AudioEngine::setTrackGain (const juce::Uuid& trackId, float gain)
+{
+    if (auto* player = findTrackPlayer (trackId))
+        player->setGain (gain);
+}
+
+double AudioEngine::getTrackDuration (const juce::Uuid& trackId) const
+{
+    if (auto* player = findTrackPlayer (trackId))
+        return player->getDuration();
+
+    return 0.0;
+}
 
 void AudioEngine::prepareToPlay (int samplesPerBlockExpected, double sampleRate)
 {
-    transportSource.prepareToPlay (samplesPerBlockExpected, sampleRate);
+    deviceSampleRate = sampleRate;
+    mixer.prepareToPlay (samplesPerBlockExpected, sampleRate);
+    recomputeProjectDuration();
 }
 
 void AudioEngine::getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill)
 {
-    if (readerSource == nullptr)
-    {
-        bufferToFill.clearActiveBufferRegion();
+    mixer.getNextAudioBlock (bufferToFill);
+
+    if (! projectPlaying.load (std::memory_order_relaxed))
         return;
+
+    auto newPosition = projectPositionSamples.fetch_add (bufferToFill.numSamples,
+                                                          std::memory_order_relaxed)
+                        + bufferToFill.numSamples;
+    auto duration = projectDurationSamples.load (std::memory_order_relaxed);
+
+    if (newPosition >= duration)
+    {
+        // Reached the end of the project. Only atomic state is touched here
+        // — no TrackPlayer/transport stop() calls, no allocation, no UI.
+        // Each TrackPlayer's own AudioTransportSource has already (or is
+        // about to) silence itself via its existing internal EOF handling
+        // as the mixer pulled its block above. The message-thread timer
+        // observes projectPlaying becoming false and performs any further
+        // reset needed for the next Play.
+        projectPositionSamples.store (duration, std::memory_order_relaxed);
+        projectPlaying.store (false, std::memory_order_relaxed);
     }
-    transportSource.getNextAudioBlock (bufferToFill);
 }
 
 void AudioEngine::releaseResources()
 {
-    transportSource.releaseResources();
+    mixer.releaseResources();
+}
+
+TrackPlayer* AudioEngine::findTrackPlayer (const juce::Uuid& trackId)
+{
+    for (auto& player : trackPlayers)
+        if (player->getTrackId() == trackId)
+            return player.get();
+
+    return nullptr;
+}
+
+const TrackPlayer* AudioEngine::findTrackPlayer (const juce::Uuid& trackId) const
+{
+    for (auto& player : trackPlayers)
+        if (player->getTrackId() == trackId)
+            return player.get();
+
+    return nullptr;
+}
+
+void AudioEngine::recomputeProjectDuration()
+{
+    double maxDuration = 0.0;
+    for (auto& player : trackPlayers)
+        maxDuration = juce::jmax (maxDuration, player->getDuration());
+
+    if (deviceSampleRate > 0.0)
+        projectDurationSamples.store ((int64_t) std::llround (maxDuration * deviceSampleRate),
+                                       std::memory_order_relaxed);
 }

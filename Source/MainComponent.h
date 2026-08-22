@@ -24,29 +24,38 @@ public:
     void resized() override;
 
 private:
+    // Groups a Track's model together with its owned UI views so that model
+    // and UI can never fall out of index-alignment with each other. Not a
+    // Project model — MainComponent still directly owns and iterates a flat
+    // collection of these.
+    struct TrackRow
+    {
+        Track track;
+        std::unique_ptr<TrackComponent>  trackComponent;
+        std::unique_ptr<WaveformDisplay> waveformDisplay;
+    };
+
     void timerCallback() override;
-    void loadAudio();
-    void updateInfoLabels();
-    void updateEngineGain();
-    void syncTrackComponentFromTrack();
+    void addTrack();
+    void wireTrackRowCallbacks (TrackRow& row, const juce::Uuid& trackId);
+    void recomputeAllTrackGains();
+    void refreshAllWaveformProjectDurations();
+    void updateTransportButtons();
+    TrackRow* findRowById (const juce::Uuid& id);
 
     AudioEngine engine;
-    Track track;
 
-    juce::TextButton loadButton  { "Load Audio" };
-    juce::TextButton playButton  { "Play" };
-    juce::TextButton stopButton  { "Stop" };
+    // Owns heap-allocated TrackRow objects individually; adding a row never
+    // relocates existing ones, so a TrackRow* obtained once stays valid.
+    juce::OwnedArray<TrackRow> tracks;
+
+    juce::TextButton addTrackButton { "Add Track" };
+    juce::TextButton playButton     { "Play" };
+    juce::TextButton stopButton     { "Stop" };
 
     std::unique_ptr<juce::FileChooser> fileChooser;
 
-    TrackComponent trackComponent;
-    WaveformDisplay waveformDisplay;
     juce::Label positionLabel;
-
-    juce::Label filenameLabel;
-    juce::Label durationLabel;
-    juce::Label sampleRateLabel;
-    juce::Label channelsLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

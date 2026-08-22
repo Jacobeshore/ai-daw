@@ -19,62 +19,22 @@ namespace
 
 MainComponent::MainComponent()
 {
-    addAndMakeVisible (loadButton);
+    addAndMakeVisible (addTrackButton);
     addAndMakeVisible (playButton);
     addAndMakeVisible (stopButton);
-    addAndMakeVisible (trackComponent);
-    addAndMakeVisible (waveformDisplay);
     addAndMakeVisible (positionLabel);
-    addAndMakeVisible (filenameLabel);
-    addAndMakeVisible (durationLabel);
-    addAndMakeVisible (sampleRateLabel);
-    addAndMakeVisible (channelsLabel);
 
-    loadButton.onClick = [this] { loadAudio(); };
-    playButton.onClick = [this] { engine.play(); };
-    stopButton.onClick = [this] { engine.stop(); };
+    addTrackButton.onClick = [this] { addTrack(); };
+    playButton.onClick     = [this] { engine.play(); };
+    stopButton.onClick     = [this] { engine.stop(); };
 
-    waveformDisplay.onSeek = [this] (double seconds) { engine.setPosition (seconds); };
+    positionLabel.setText ("00:00.000 / 00:00.000", juce::dontSendNotification);
+    positionLabel.setJustificationType (juce::Justification::centredLeft);
+    positionLabel.setFont (juce::Font (15.0f));
 
-    trackComponent.onVolumeChanged = [this] (float volume)
-    {
-        track.setVolume (volume);
-        updateEngineGain();
-    };
-    trackComponent.onPanChanged = [this] (float pan)
-    {
-        track.setPan (pan);
-    };
-    trackComponent.onMuteToggled = [this] (bool shouldBeMuted)
-    {
-        track.setMuted (shouldBeMuted);
-        updateEngineGain();
-    };
-    trackComponent.onSoloToggled = [this] (bool shouldBeSoloed)
-    {
-        track.setSoloed (shouldBeSoloed);
-    };
+    updateTransportButtons();
 
-    syncTrackComponentFromTrack();
-    updateEngineGain();
-
-    playButton.setEnabled (false);
-    stopButton.setEnabled (false);
-
-    auto setupLabel = [] (juce::Label& label, const juce::String& text)
-    {
-        label.setText (text, juce::dontSendNotification);
-        label.setJustificationType (juce::Justification::centredLeft);
-        label.setFont (juce::Font (15.0f));
-    };
-
-    setupLabel (positionLabel,   "00:00.000 / 00:00.000");
-    setupLabel (filenameLabel,   "Filename: —");
-    setupLabel (durationLabel,   "Duration: —");
-    setupLabel (sampleRateLabel, "Sample Rate: —");
-    setupLabel (channelsLabel,   "Channels: —");
-
-    setSize (560, 540);
+    setSize (700, 640);
     setAudioChannels (0, 2);
 
     startTimerHz (30);
@@ -111,61 +71,67 @@ void MainComponent::resized()
     auto area = getLocalBounds().reduced (20);
 
     auto buttonRow = area.removeFromTop (40);
-    loadButton .setBounds (buttonRow.removeFromLeft (120));
+    addTrackButton.setBounds (buttonRow.removeFromLeft (120));
     buttonRow.removeFromLeft (10);
-    playButton .setBounds (buttonRow.removeFromLeft (80));
+    playButton.setBounds (buttonRow.removeFromLeft (80));
     buttonRow.removeFromLeft (10);
-    stopButton .setBounds (buttonRow.removeFromLeft (80));
+    stopButton.setBounds (buttonRow.removeFromLeft (80));
 
     area.removeFromTop (20);
-
-    trackComponent.setBounds (area.removeFromTop (110));
-
-    area.removeFromTop (20);
-
-    waveformDisplay.setBounds (area.removeFromTop (140));
-
-    area.removeFromTop (10);
     positionLabel.setBounds (area.removeFromTop (24));
 
     area.removeFromTop (10);
 
-    const int rowH = 28;
-    filenameLabel  .setBounds (area.removeFromTop (rowH));
-    durationLabel  .setBounds (area.removeFromTop (rowH));
-    sampleRateLabel.setBounds (area.removeFromTop (rowH));
-    channelsLabel  .setBounds (area.removeFromTop (rowH));
+    const int trackComponentHeight = 100;
+    const int waveformHeight       = 80;
+    const int rowInnerGap          = 8;
+    const int rowSpacing           = 16;
+
+    for (auto* row : tracks)
+    {
+        auto rowArea = area.removeFromTop (trackComponentHeight + rowInnerGap + waveformHeight);
+        row->trackComponent->setBounds (rowArea.removeFromTop (trackComponentHeight));
+        rowArea.removeFromTop (rowInnerGap);
+        row->waveformDisplay->setBounds (rowArea);
+
+        area.removeFromTop (rowSpacing);
+    }
 }
 
 void MainComponent::timerCallback()
 {
-    bool loaded = engine.isFileLoaded();
-    playButton.setEnabled (loaded);
-    stopButton.setEnabled (loaded && engine.isPlaying());
+    updateTransportButtons();
 
-    if (! loaded)
+    if (tracks.isEmpty())
         return;
 
-    double position = engine.getCurrentPosition();
-    double duration  = engine.getDuration();
+    double position = engine.getProjectPosition();
+    double duration  = engine.getProjectDuration();
 
-    // If playback just ran to completion, snap the position (and therefore
-    // the playhead) back to the start rather than leaving it sitting at
-    // the end until the next Play press.
-    if (! engine.isPlaying() && duration > 0.0 && position >= duration)
+    // If the project just ran to completion, snap the shared position (and
+    // therefore every playhead) back to the start rather than leaving it
+    // sitting at the end until the next Play press. Mirrors the single-track
+    // v0.0.4 behavior, now applied at the project level.
+    if (! engine.isProjectPlaying() && duration > 0.0 && position >= duration)
     {
-        engine.setPosition (0.0);
+        engine.setProjectPosition (0.0);
         position = 0.0;
     }
 
-    waveformDisplay.setPlayheadPosition (position);
+    for (auto* row : tracks)
+        row->waveformDisplay->setPlayheadPosition (position);
 
     positionLabel.setText (formatTime (position) + " / " + formatTime (duration),
                            juce::dontSendNotification);
 }
 
-void MainComponent::loadAudio()
+void MainComponent::addTrack()
 {
+    // Defensive — the button is disabled while playing, but guard here too
+    // since loading is only safe while the project transport is stopped.
+    if (engine.isProjectPlaying())
+        return;
+
     fileChooser = std::make_unique<juce::FileChooser> (
         "Select a WAV or AIFF file",
         juce::File::getSpecialLocation (juce::File::userHomeDirectory),
@@ -176,51 +142,130 @@ void MainComponent::loadAudio()
         [this] (const juce::FileChooser& fc)
         {
             auto result = fc.getResult();
-            if (result.existsAsFile())
-            {
-                juce::String errorMessage;
-                if (engine.loadFile (result, errorMessage))
-                {
-                    track.setSourceFile (result);
-                    track.setName (result.getFileNameWithoutExtension());
+            if (! result.existsAsFile())
+                return;
 
-                    updateInfoLabels();
-                    syncTrackComponentFromTrack();
-                    updateEngineGain();
-                    waveformDisplay.setAudioFile (result, engine.getDuration());
-                }
-                else
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
-                                                           "Load Failed", errorMessage);
+            auto* row = tracks.add (new TrackRow());
+            juce::Uuid trackId = row->track.getId();
+
+            juce::String errorMessage;
+            if (! engine.loadTrack (trackId, result, errorMessage))
+            {
+                tracks.removeObject (row);
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                                                       "Load Failed", errorMessage);
+                return;
             }
+
+            row->track.setSourceFile (result);
+            row->track.setName (result.getFileNameWithoutExtension());
+
+            row->trackComponent  = std::make_unique<TrackComponent>();
+            row->waveformDisplay = std::make_unique<WaveformDisplay>();
+
+            addAndMakeVisible (*row->trackComponent);
+            addAndMakeVisible (*row->waveformDisplay);
+
+            wireTrackRowCallbacks (*row, trackId);
+
+            row->trackComponent->setTrackName (row->track.getName());
+            row->trackComponent->setVolume (row->track.getVolume());
+            row->trackComponent->setPan (row->track.getPan());
+            row->trackComponent->setMuted (row->track.isMuted());
+            row->trackComponent->setSoloed (row->track.isSoloed());
+
+            row->waveformDisplay->setAudioFile (result, engine.getTrackDuration (trackId));
+
+            refreshAllWaveformProjectDurations();
+            recomputeAllTrackGains();
+            updateTransportButtons();
+            resized();
         });
 }
 
-void MainComponent::updateInfoLabels()
+void MainComponent::wireTrackRowCallbacks (TrackRow& row, const juce::Uuid& trackId)
 {
-    auto fmt = [] (double seconds) -> juce::String
+    row.waveformDisplay->onSeek = [this] (double seconds)
     {
-        int m = static_cast<int> (seconds) / 60;
-        double s = seconds - m * 60.0;
-        return juce::String (m) + "m " + juce::String (s, 2) + "s";
+        engine.setProjectPosition (seconds);
     };
 
-    filenameLabel  .setText ("Filename: "    + engine.getFilename(),                      juce::dontSendNotification);
-    durationLabel  .setText ("Duration: "    + fmt (engine.getDuration()),                juce::dontSendNotification);
-    sampleRateLabel.setText ("Sample Rate: " + juce::String (engine.getSampleRate()) + " Hz", juce::dontSendNotification);
-    channelsLabel  .setText ("Channels: "    + juce::String (engine.getNumChannels()),    juce::dontSendNotification);
+    // Callbacks capture the stable track id, not a raw row pointer or index,
+    // and re-resolve the row at call time via findRowById.
+    row.trackComponent->onVolumeChanged = [this, trackId] (float volume)
+    {
+        if (auto* r = findRowById (trackId))
+            r->track.setVolume (volume);
+        recomputeAllTrackGains();
+    };
+    row.trackComponent->onPanChanged = [this, trackId] (float pan)
+    {
+        if (auto* r = findRowById (trackId))
+            r->track.setPan (pan);
+    };
+    row.trackComponent->onMuteToggled = [this, trackId] (bool shouldBeMuted)
+    {
+        if (auto* r = findRowById (trackId))
+            r->track.setMuted (shouldBeMuted);
+        recomputeAllTrackGains();
+    };
+    row.trackComponent->onSoloToggled = [this, trackId] (bool shouldBeSoloed)
+    {
+        if (auto* r = findRowById (trackId))
+            r->track.setSoloed (shouldBeSoloed);
+        recomputeAllTrackGains();
+    };
 }
 
-void MainComponent::updateEngineGain()
+void MainComponent::recomputeAllTrackGains()
 {
-    engine.setGain (track.isMuted() ? 0.0f : track.getVolume());
+    bool anySoloed = false;
+    for (auto* row : tracks)
+    {
+        if (row->track.isSoloed())
+        {
+            anySoloed = true;
+            break;
+        }
+    }
+
+    for (auto* row : tracks)
+    {
+        float gain;
+
+        if (anySoloed)
+            gain = (row->track.isSoloed() && ! row->track.isMuted()) ? row->track.getVolume() : 0.0f;
+        else
+            gain = row->track.isMuted() ? 0.0f : row->track.getVolume();
+
+        engine.setTrackGain (row->track.getId(), gain);
+    }
 }
 
-void MainComponent::syncTrackComponentFromTrack()
+void MainComponent::refreshAllWaveformProjectDurations()
 {
-    trackComponent.setTrackName (track.getName());
-    trackComponent.setVolume (track.getVolume());
-    trackComponent.setPan (track.getPan());
-    trackComponent.setMuted (track.isMuted());
-    trackComponent.setSoloed (track.isSoloed());
+    double projectDuration = engine.getProjectDuration();
+    for (auto* row : tracks)
+        row->waveformDisplay->setProjectDuration (projectDuration);
+}
+
+void MainComponent::updateTransportButtons()
+{
+    bool anyLoaded = ! tracks.isEmpty();
+    bool playing   = engine.isProjectPlaying();
+
+    // Track add/remove/replace is only permitted while the project is
+    // stopped (see AudioEngine::loadTrack).
+    addTrackButton.setEnabled (! playing);
+    playButton.setEnabled (anyLoaded);
+    stopButton.setEnabled (anyLoaded && playing);
+}
+
+MainComponent::TrackRow* MainComponent::findRowById (const juce::Uuid& id)
+{
+    for (auto* row : tracks)
+        if (row->track.getId() == id)
+            return row;
+
+    return nullptr;
 }

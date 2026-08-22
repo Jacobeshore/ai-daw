@@ -1,4 +1,5 @@
 #include "WaveformDisplay.h"
+#include "TimelineMapping.h"
 
 WaveformDisplay::WaveformDisplay()
 {
@@ -27,6 +28,15 @@ void WaveformDisplay::clear()
     repaint();
 }
 
+void WaveformDisplay::setProjectDuration (double seconds)
+{
+    if (juce::approximatelyEqual (seconds, projectDurationSeconds))
+        return;
+
+    projectDurationSeconds = seconds;
+    repaint();
+}
+
 void WaveformDisplay::setPlayheadPosition (double seconds)
 {
     if (juce::approximatelyEqual (seconds, playheadSeconds))
@@ -51,32 +61,38 @@ void WaveformDisplay::paint (juce::Graphics& g)
     }
 
     g.setColour (juce::Colours::lightblue);
-    thumbnail.drawChannels (g, bounds, 0.0, thumbnail.getTotalLength(), 1.0f);
 
-    if (durationSeconds > 0.0)
+    // The waveform thumbnail represents only this row's own source audio,
+    // but its drawn width is scaled against the shared project duration —
+    // e.g. a 30s source in a 60s project occupies the first half of the row.
+    int waveformWidth = projectDurationSeconds > 0.0
+        ? (int) TimelineMapping::secondsToX (durationSeconds, projectDurationSeconds, bounds.getWidth())
+        : bounds.getWidth();
+
+    thumbnail.drawChannels (g, bounds.withWidth (waveformWidth), 0.0, thumbnail.getTotalLength(), 1.0f);
+
+    if (projectDurationSeconds > 0.0)
     {
-        auto x = juce::jmap (playheadSeconds, 0.0, durationSeconds,
-                             (double) bounds.getX(), (double) bounds.getRight());
-        x = juce::jlimit ((double) bounds.getX(), (double) bounds.getRight(), x);
+        float x = (float) bounds.getX()
+                + TimelineMapping::secondsToX (playheadSeconds, projectDurationSeconds, bounds.getWidth());
+        x = juce::jlimit ((float) bounds.getX(), (float) bounds.getRight(), x);
 
         g.setColour (juce::Colours::red);
-        g.drawLine ((float) x, (float) bounds.getY(), (float) x, (float) bounds.getBottom(), 2.0f);
+        g.drawLine (x, (float) bounds.getY(), x, (float) bounds.getBottom(), 2.0f);
     }
 }
 
 void WaveformDisplay::mouseDown (const juce::MouseEvent& e)
 {
-    if (durationSeconds <= 0.0 || onSeek == nullptr)
+    if (projectDurationSeconds <= 0.0 || onSeek == nullptr)
         return;
 
     auto bounds = getLocalBounds();
     if (bounds.getWidth() <= 0)
         return;
 
-    auto ratio = (double) (e.x - bounds.getX()) / (double) bounds.getWidth();
-    ratio = juce::jlimit (0.0, 1.0, ratio);
-
-    onSeek (ratio * durationSeconds);
+    double seconds = TimelineMapping::xToSeconds (e.x - bounds.getX(), bounds.getWidth(), projectDurationSeconds);
+    onSeek (seconds);
 }
 
 void WaveformDisplay::changeListenerCallback (juce::ChangeBroadcaster*)

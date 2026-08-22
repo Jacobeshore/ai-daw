@@ -7,6 +7,11 @@
 // mouse clicks into seek requests. Does not talk to AudioEngine directly —
 // the owner supplies the audio file/duration and receives seek requests via
 // the onSeek callback.
+//
+// Distinguishes two durations: this row's own audio/source duration (how
+// much of the row width the waveform thumbnail occupies) and the shared
+// project/timeline duration (what the row's full width, playhead position,
+// and click-to-seek are scaled against) — see TimelineMapping.h.
 class WaveformDisplay : public juce::Component,
                         private juce::ChangeListener
 {
@@ -22,7 +27,12 @@ public:
     // Clears back to the empty state.
     void clear();
 
-    // Updates the playhead position (seconds from start of file).
+    // The shared project timeline duration (seconds), distinct from this
+    // row's own audio duration. Every row must be given the same value so
+    // that a given x-coordinate means the same project time everywhere.
+    void setProjectDuration (double seconds);
+
+    // Updates the playhead position, in project-timeline seconds.
     void setPlayheadPosition (double seconds);
 
     // Called with a seek target in seconds when the user clicks the waveform.
@@ -38,8 +48,9 @@ private:
     juce::AudioThumbnailCache thumbnailCache { 1 };
     juce::AudioThumbnail thumbnail { 512, formatManager, thumbnailCache };
 
-    double durationSeconds { 0.0 };
-    double playheadSeconds { 0.0 };
+    double durationSeconds { 0.0 };        // this row's own audio/source duration
+    double projectDurationSeconds { 0.0 }; // shared project timeline duration
+    double playheadSeconds { 0.0 };        // in project-timeline seconds
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveformDisplay)
 };
