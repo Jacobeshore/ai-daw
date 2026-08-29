@@ -80,26 +80,93 @@ itself; `TrackPlayer` does not implement resampling. `AudioEngine`'s
 effectively audio-thread-sequenced (set before playback begins, not
 concurrently mutated during playback).
 
-## Known v0.0.6 Clip-boundary questions
+## v0.0.6 Clip boundaries — research complete
 
-Not yet resolved — surfaced here for design, not decided:
+The questions this section previously left open have been researched by
+`audio-dsp-researcher` and reconciled into the recommended direction below
+(ADR-011 through ADR-013). None of it is implemented — this is still
+research/recommendation, pending a concrete implementation design and
+Jacob's approval.
 
-- Every track currently begins playback at project time 0. A Clip's
-  project start time being non-zero means `AudioEngine` needs a notion of
-  "silence until this clip's start time" for at least one track while
-  others may already be playing — not designed yet.
-- Project duration is currently `max(track durations)`, where a track's
-  duration *is* its file's duration. With a Clip's own duration
-  potentially shorter than its source file (via a source offset), duration
-  computation needs to change from "file length" to "clip's placed
-  duration" — not designed yet.
-- Whether a Clip's project-time placement and source offset are handled
-  inside `TrackPlayer` (which would gain new responsibilities beyond
-  ADR-004's current scope) or in a new layer between `AudioEngine` and
-  `TrackPlayer` — undecided.
-- Whether `TrackPlayer`'s EOF-driven auto-stop behavior still applies
-  correctly once "the end of playback" for a clip is `sourceOffset +
-  duration` rather than the file's own end.
-- ADR-010 proposes scoping v0.0.6 to one Clip per Track specifically to
-  avoid answering "what happens with N clips on one track" — that question
-  is deferred, not solved.
+**Bounded source playback.** `juce::AudioSubsectionReader` is a JUCE-native
+way to represent a bounded portion of a source file —
+`[sourceOffsetSeconds, sourceOffsetSeconds + durationSeconds)` — without
+hand-rolled trimming:
+
+```
+AudioFormatReader → AudioSubsectionReader → AudioFormatReaderSource → AudioTransportSource
+```
+
+This extends `TrackPlayer`'s existing reader/transport chain rather than
+replacing it. Ownership/deletion flags through the longer chain need
+explicit handling, same as `TrackPlayer` already does today, and the
+source file's native sample rate must still reach `AudioTransportSource`
+for resampling — unchanged from current behavior.
+
+**Project-time placement.** `AudioTransportSource` has no concept of the
+project timeline, so placement logic lives above it. For global project
+time `P` and a clip with project start `S`, source offset `O`, and
+duration `D`:
+
+```
+P <  S        →  silence
+S <= P < S+D  →  source time = O + (P - S)
+P >= S+D      →  silence
+```
+
+Project duration generalizes from `max(track file duration)` to
+`max(clip.projectStartSeconds + clip.durationSeconds)`.
+
+**Real-time safety for Clip boundaries.** The following must NOT be
+introduced as Clip-boundary operations from inside the real-time audio
+callback — all remain message/control-thread-only, exactly as the
+project's existing real-time rule already requires (ADR-006):
+
+- `AudioTransportSource::start()` / `stop()`
+- file I/O
+- allocations
+- UI mutation
+- `ChangeBroadcaster` / control-thread cleanup
+- playback-object creation/destruction
+
+The audio callback should only determine whether/how much of the current
+output block intersects a clip's active project-time window, and render or
+clear accordingly — no state transitions, no object lifecycle changes.
+
+**Sample-accurate boundary rendering.** Clip start/end should not be
+quantized to whole audio buffers. For an output block
+`[blockStartProjectSample, blockEndProjectSample)` and a clip's window
+`[clipStartProjectSample, clipEndProjectSample)`:
+
+```
+overlapStart = max(blockStart, clipStart)
+overlapEnd   = min(blockEnd, clipEnd)
+```
+
+No overlap renders silence; a partial or full overlap renders only that
+overlapping portion of the destination block. The final implementation
+design still needs to specify exactly how `AudioSourceChannelInfo`'s
+`startSample` and `numSamples` are used to address the existing buffer
+without allocating a temporary one.
+
+**Time domains.** Clip data stays in human/project-facing double seconds
+(`projectStartSeconds`, `sourceOffsetSeconds`, `durationSeconds`).
+Playback converts `projectStartSeconds`/`durationSeconds` to project/
+output-device samples, and `sourceOffsetSeconds`/source duration to
+source-file samples via the file's native sample rate — mirroring the
+project's existing sample-based/seconds-based split (ADR-005) rather than
+conflating the two domains. The project already has multiple time domains
+in play; this must not blur them together.
+
+**TrackPlayer cardinality.** One `TrackPlayer` per `Track` remains the
+preferred incremental architecture while v0.0.6 supports at most one Clip
+per Track (ADR-010, ADR-011).
+
+## Still unresolved — for final implementation design
+
+- Whether the block/clip overlap computation above lives inside
+  `TrackPlayer` itself (which would gain responsibilities beyond ADR-004's
+  current narrow scope), or in a new layer between `AudioEngine` and
+  `TrackPlayer`. This is the one architectural question research left
+  open, and it is what the next Claude Code prompt (final implementation
+  design) needs to settle before any code is written.

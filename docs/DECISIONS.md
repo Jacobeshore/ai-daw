@@ -185,51 +185,175 @@ milestone.
 
 ## ADR-009 — Clip is conceptually distinct from Track
 
-**Status:** Proposed (v0.0.6 design)
+**Status:** Proposed — researched and reconciled; awaiting final
+implementation design and Jacob's approval
 
 **Context:** Through v0.0.5, `Track` conflates two things: the mixer
 channel (name, volume, pan, mute, solo) and the one audio file placed on
 it, which always begins at project time 0 (an explicit v0.0.5 limitation —
-"all audio sources still begin at project time 0").
+"all audio sources still begin at project time 0"). An initial Claude Code
+architecture analysis of `Track`, `TrackPlayer`, `AudioEngine`,
+`WaveformDisplay`, `TimelineMapping`, and `MainComponent` proposed splitting
+this; `daw-researcher` then surveyed Ableton Live, Logic Pro, Bitwig,
+REAPER, FL Studio, and Pro Tools and confirmed mature DAWs consistently
+make this same separation (see
+[docs/research/daw-architecture.md](research/daw-architecture.md)).
 
-**Decision (proposed):** Introduce a `Clip` (or Region) concept, distinct
-from `Track`, with its own source file, project start time, source offset,
-and duration — audio placed *onto* a track, rather than fields added
-directly to `Track`.
+**Decision (proposed):** Introduce a `Clip` — pure data, no playback
+objects, no DSP, no UI — distinct from `Track`, with:
+- `juce::Uuid id`
+- `juce::File sourceFile`
+- `double projectStartSeconds`
+- `double sourceOffsetSeconds`
+- `double durationSeconds`
+
+`sourceFile` moves off `Track` entirely — it belongs to the audio placed on
+a track, not to channel/mixer identity. `Track` retains only id, name,
+volume, pan, muted, soloed.
 
 **Why:** Keeps `Track` a stable, lightweight mixer-channel model (ADR-001)
 as time-placement concerns grow; separating "channel" from "content in
-time" matches how established DAWs structure this same distinction (see
-[docs/research/daw-architecture.md](research/daw-architecture.md)).
+time" matches how established DAWs structure this same distinction. A flat
+`Clip` (rather than a more complex item/take split some DAWs use for
+comping/alternate takes) is judged sufficient for this project's current
+stage.
 
 **Consequences:** `AudioEngine`/`TrackPlayer` will need to reason about a
 clip's placement in project time and its offset into the source file, not
-just "play this whole file starting at 0." No implementation has been
-designed yet.
+just "play this whole file starting at 0." Project duration generalizes
+from `max(track file duration)` to `max(clip.projectStartSeconds +
+clip.durationSeconds)`. Given global project time `P` and a clip with start
+`S`, offset `O`, duration `D`: `P < S` → silence; `S <= P < S+D` → source
+time `O + (P-S)`; `P >= S+D` → silence. `TimelineMapping` stays generic and
+unchanged. `WaveformDisplay` will eventually need to draw the clip over
+`[S, S+D]` in project time while rendering the underlying audio range
+`[O, O+D]`; click-to-seek stays global-project-time seeking, unchanged.
+None of this is implemented yet — see ADR-013 for how the real-time
+callback is expected to apply this mapping, and `docs/STATUS.md` for what
+still needs a concrete implementation design.
 
 ---
 
 ## ADR-010 — v0.0.6 intentionally targets at most one playable Clip per Track
 
-**Status:** Proposed (v0.0.6 design)
+**Status:** Proposed — researched and reconciled; awaiting final
+implementation design and Jacob's approval
 
 **Context:** The full generality of multiple clips per track — dragging,
 trimming, splitting, crossfades, snapping — is explicitly out of scope for
 v0.0.6 per `CLAUDE.md`. Introducing that generality at the same time as the
 Track/Clip split itself would combine two architectural changes into one
-milestone.
+milestone. This scope was reviewed against the project's
+incremental-development rule and confirmed as the current direction.
 
 **Decision (proposed):** v0.0.6 introduces the `Clip` data model and wires
 at most one playable Clip per `Track` into playback (source file, project
-start time, source offset, duration) — no multi-clip arrangement.
+start time, source offset, duration) — no multi-clip arrangement. See
+ADR-011 for how "at most one" is represented at the type level.
 
 **Why:** Isolates "does the Track/Clip split work end-to-end" from "does
 multi-clip arrangement work," so each can be validated on its own; keeps
 the milestone's diff small, per the project's incremental-development
-principle.
+principle. `audio-dsp-researcher` separately confirmed one `TrackPlayer`
+per `Track` remains the preferred incremental playback architecture while
+this one-clip-per-track constraint holds.
 
-**Consequences:** v0.0.6 will not support multiple clips on one track,
-clips that leave a gap before their start time, or (pending further design)
-clips that don't begin at project time 0 without changes to
-`AudioEngine`'s duration/EOF logic. These are open questions tracked in
-[docs/research/audio-dsp.md](research/audio-dsp.md), not yet resolved.
+**Consequences:** v0.0.6 will not support multiple clips on one track.
+Moving, trimming, splitting, and additional clips are explicitly deferred
+to later milestones, not designed now.
+
+---
+
+## ADR-011 — At most one Clip per Track is represented as zero-or-one, not a list
+
+**Status:** Proposed — researched and reconciled; awaiting final
+implementation design and Jacob's approval
+
+**Context:** The initial Claude Code proposal suggested `std::vector<Clip>`
+on `Track` while constraining v0.0.6 playback to a single clip. Reviewed
+against ADR-010's explicit one-clip-per-track scope for this milestone.
+
+**Decision (proposed):** Prefer a representation that enforces zero-or-one
+Clip at the type level — e.g. `std::optional<Clip>` — rather than exposing
+a vector-shaped API the engine cannot yet correctly support.
+
+**Why:** A vector invites code (now or later, by accident) that assumes
+multiple clips can be added and iterated, which v0.0.6's engine will not
+correctly play back. `std::optional<Clip>` makes the current constraint
+visible in the type itself instead of only in a comment or convention.
+
+**Consequences:** Growing to multiple clips per track in a later milestone
+will require changing this representation (e.g. to a vector) at that time —
+an accepted, explicit cost of keeping v0.0.6 minimal.
+
+---
+
+## ADR-012 — Bounded source playback via AudioSubsectionReader
+
+**Status:** Proposed — researched; awaiting final implementation design and
+Jacob's approval
+
+**Context:** A Clip plays only `[sourceOffsetSeconds, sourceOffsetSeconds +
+durationSeconds)` of its source file, not the whole file. `TrackPlayer`
+today reads a whole file via `AudioFormatReaderSource` +
+`AudioTransportSource` (ADR-004). `audio-dsp-researcher` identified
+`juce::AudioSubsectionReader` as a JUCE-native primitive for a bounded
+region of a source reader.
+
+**Decision (proposed):** Chain `AudioFormatReader` → `AudioSubsectionReader`
+→ `AudioFormatReaderSource` → `AudioTransportSource`, using
+`AudioSubsectionReader` to represent the clip's source-offset/duration
+window instead of hand-rolled trimming logic.
+
+**Why:** Reuses an existing, JUCE-maintained primitive rather than
+reimplementing bounded-region reads; keeps the rest of the existing
+`TrackPlayer` chain (transport, gain) intact.
+
+**Consequences:** Ownership/deletion flags through this longer chain need
+explicit handling (as `TrackPlayer` already does for
+`AudioFormatReaderSource` today), and the source file's native sample rate
+must still reach `AudioTransportSource` for its resampling, unchanged from
+current behavior. Not yet implemented or prototyped.
+
+---
+
+## ADR-013 — Clip project-time boundaries are computed as block/clip sample overlap, in the real-time callback, without control-thread operations
+
+**Status:** Proposed — researched; awaiting final implementation design and
+Jacob's approval
+
+**Context:** JUCE's `AudioTransportSource` has no concept of the DAW's
+global project timeline (ADR-002), so a Clip's silence-before-start and
+silence-after-end behavior has to be computed above it, every audio
+callback, without violating the project's existing real-time-safety rule
+(ADR-006: no allocation, file I/O, locking, UI mutation, or control-thread
+calls inside `getNextAudioBlock`). `audio-dsp-researcher` specifically flagged
+`AudioTransportSource::start()`/`stop()`, file I/O, allocation, UI mutation,
+`ChangeBroadcaster`/control-thread cleanup, and playback-object
+creation/destruction as prohibited from inside this real-time path — those
+remain message/control-thread-only, exactly as today.
+
+**Decision (proposed):** For each output block
+`[blockStartProjectSample, blockEndProjectSample)` and each clip's window
+`[clipStartProjectSample, clipEndProjectSample)`, compute
+`overlapStart = max(blockStart, clipStart)` and
+`overlapEnd = min(blockEnd, clipEnd)`. No overlap renders silence; a
+partial or full overlap renders only that overlapping portion of the
+destination block, using `AudioSourceChannelInfo`'s `startSample`/
+`numSamples` to address the existing buffer rather than allocating a
+temporary one. Clip boundaries are not quantized to whole audio buffers.
+
+**Why:** Keeps clip start/end sample-accurate while staying entirely within
+the real-time-safety constraints this project already enforces elsewhere
+(ADR-006).
+
+**Consequences:** Clip data itself stays in human/project-facing double
+seconds (`projectStartSeconds`, `sourceOffsetSeconds`, `durationSeconds`,
+per ADR-009); the real-time path converts project-side values to
+project/output-device samples and source-side values to source-file
+samples via the file's native sample rate, mirroring the project's existing
+sample-based/seconds-based split (ADR-005) rather than conflating the two
+time domains. Exactly which layer performs this overlap computation —
+`TrackPlayer` itself, or a new layer between `AudioEngine` and
+`TrackPlayer` — is not yet decided; that is the specific open question the
+next (final) implementation-design pass needs to resolve.

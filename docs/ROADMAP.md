@@ -97,9 +97,14 @@ Introduce a minimal Clip/Region data model so audio can eventually have:
 - a source offset
 - a duration
 
-Design is not yet finalized — see [DECISIONS.md](DECISIONS.md) (ADR-009,
-ADR-010, both Proposed) and [ARCHITECTURE.md](ARCHITECTURE.md#proposed--under-design)
-for where this stands, and [STATUS.md](STATUS.md) for current phase.
+Architecture analysis and specialist research (`daw-researcher`,
+`audio-dsp-researcher`) are complete and reconciled into a recommended
+direction, but design is not yet finalized — see [DECISIONS.md](DECISIONS.md)
+(ADR-009 through ADR-013, all Proposed) and
+[ARCHITECTURE.md](ARCHITECTURE.md#proposed--under-design) for where this
+stands, and [STATUS.md](STATUS.md) for current phase. A concrete
+implementation design and Jacob's approval are still required before
+implementation begins.
 
 **Do NOT implement yet (out of scope for v0.0.6):**
 - clip dragging

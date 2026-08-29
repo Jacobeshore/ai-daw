@@ -72,6 +72,28 @@ substantially more on top of this (trimming, splitting, fades, looping,
 warping) — all explicitly out of scope for v0.0.6 per `CLAUDE.md` and
 [ROADMAP.md](../ROADMAP.md).
 
+## v0.0.6 terminology and scope (research complete)
+
+A survey across Ableton Live, Logic Pro, Bitwig, REAPER, FL Studio, and Pro
+Tools, done specifically to inform the v0.0.6 Clip design, concluded:
+
+- A flat `Clip` object (the four fields above) is appropriate for this
+  project's current stage — no need for the more complex item/take split
+  some DAWs use for comping and alternate takes; that's unnecessary now
+  and can be added later without being designed in now.
+- "Clip" is the preferred code terminology for this project going forward.
+- A Clip **references** a source file; it is not the source file itself —
+  the same file can in principle back more than one clip (across tracks or,
+  later, on the same track), even though v0.0.6 itself only wires up one
+  clip per track (ADR-010, ADR-011).
+- Moving, trimming, splitting, and multiple clips per track are all
+  additions that fit on top of this flat model later, without requiring it
+  to be redesigned now.
+
+This conclusion feeds directly into ADR-009 (Clip is pure data, distinct
+from Track) and ADR-010/ADR-011 (at most one Clip per Track for v0.0.6,
+represented as zero-or-one rather than a list).
+
 ## Open / not yet researched
 
 - No cross-DAW comparison of *specific* mechanisms (e.g. exact

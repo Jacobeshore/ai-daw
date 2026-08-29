@@ -16,10 +16,10 @@ Current-state dashboard. This file describes **now** — for history see
 | Latest stable tag | `v0.0.5` |
 | Current branch | `feature/v0.0.6-clip-model` |
 | Current milestone | v0.0.6 — Clip / Region Model |
-| Current milestone phase | Pre-implementation design (architecture not yet approved) |
+| Current milestone phase | Final design / implementation design (architecture analysis and specialist research complete; concrete implementation design and Jacob's approval still pending) |
 | Most recently completed milestone | v0.0.5 — Multitrack Playback Foundation |
-| Next action | Lead Architect proposes a Clip/Region design for v0.0.6; research agents advise as needed; Jacob approves before implementation begins |
-| Implementation status | No v0.0.6 source changes yet — `feature/v0.0.6-clip-model` was branched from `main` and has no commits beyond the v0.0.5 merge |
+| Next action | Have Claude Code produce a final, concrete implementation design for v0.0.6 using the reconciled design direction below; Command Center reviews it; Jacob approves; only then does implementation begin |
+| Implementation status | No v0.0.6 source changes yet — `feature/v0.0.6-clip-model` was branched from `main` and has no commits beyond the v0.0.5 merge. All v0.0.6 work so far is design/research, not committed code |
 | Build/test status | Not verified during this documentation session (per task scope: no build performed). Last known-good state is the `v0.0.5` tag |
 
 ## Where things stand
@@ -30,27 +30,36 @@ contains only the v0.0.5 implementation (`AudioEngine`, `TrackPlayer`,
 `Track`, `TrackComponent`, `WaveformDisplay`, `TimelineMapping`,
 `MainComponent`, `Main`); there is no `Clip` type yet anywhere in the tree.
 
-This session's task is documentation and project-organization infrastructure
-only (this `docs/` tree). No C++ source, `CMakeLists.txt`, or build output
-was touched, per instruction.
+Design work for v0.0.6 is further along than code: an initial architecture
+analysis (Claude Code) and two specialist research passes (`daw-researcher`,
+`audio-dsp-researcher`) have been completed and reconciled into a single
+recommended direction. None of it is implemented, and none of it is final —
+see [ARCHITECTURE.md's Proposed / Under Design section](ARCHITECTURE.md#proposed--under-design)
+for the reconciled direction and [DECISIONS.md](DECISIONS.md) (ADR-009
+through ADR-013) for the individual decisions, all still **Proposed**
+pending a concrete implementation design and Jacob's approval.
+
+This documentation-reconciliation pass only updates `docs/` to reflect that
+already-completed design/research work. No C++ source, `CMakeLists.txt`,
+or build output was touched.
 
 ## Unresolved architectural questions (v0.0.6)
 
-These are open going into v0.0.6 design and are tracked in more detail in
-[docs/research/audio-dsp.md](research/audio-dsp.md):
+Research has answered most of the questions this file previously listed as
+open (see [docs/research/audio-dsp.md](research/audio-dsp.md) for the
+detail). What's still genuinely unresolved, going into final implementation
+design:
 
-- Every audio source currently begins playback at project time 0 (explicit
-  v0.0.5 limitation). A Clip's whole point is a non-zero **project start
-  time** — how does that interact with `AudioEngine`'s project-duration and
-  EOF logic, which today assume a track's file duration *is* its playable
-  span?
-- `TrackPlayer` currently plays a whole file via `AudioTransportSource`. A
-  Clip adds a **source offset** and **duration** independent of the file's
-  own length — does that live inside `TrackPlayer`, or a layer above it?
-- ADR-010 (proposed) scopes v0.0.6 to at most one playable Clip per Track.
-  Confirming that scope, and where the Clip type itself should live
-  (alongside `Track`, or as its own model owned by `Track`), is still
-  undecided.
+- The reconciled direction says silence-outside-clip-window and
+  sample-accurate boundary rendering happen in the real-time callback via
+  block/clip overlap math (ADR-013), but *which layer* owns that
+  computation — inside `TrackPlayer`, or a new layer between `AudioEngine`
+  and `TrackPlayer` — has not been finalized. This is exactly what the next
+  Claude Code prompt (final implementation design) needs to settle.
+- Where the `Clip` type itself is declared/owned (its own file vs. nested
+  under `Track`) is recommended (own pure-data type, `std::optional<Clip>`
+  on `Track` — ADR-011) but not yet written as actual code or a class
+  declaration.
 - Pan remains state-only (ADR-008) and is unrelated to Clip work, but is a
   standing gap worth keeping visible.
 
