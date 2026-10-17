@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "Clip.h"
 
 namespace
 {
@@ -157,7 +158,10 @@ void MainComponent::addTrack()
                 return;
             }
 
-            row->track.setSourceFile (result);
+            // v0.0.6: one clip per track, spanning the whole file from
+            // project time 0. No UI to place or trim it yet.
+            Clip clip { juce::Uuid(), result, 0.0, 0.0, engine.getTrackDuration (trackId) };
+            row->track.setClip (std::move (clip));
             row->track.setName (result.getFileNameWithoutExtension());
 
             row->trackComponent  = std::make_unique<TrackComponent>();

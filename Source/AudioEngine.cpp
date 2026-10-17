@@ -25,7 +25,7 @@ bool AudioEngine::loadTrack (const juce::Uuid& trackId, const juce::File& file, 
 
     if (player == nullptr)
     {
-        newPlayer = std::make_unique<TrackPlayer> (trackId);
+        newPlayer = std::make_unique<TrackPlayer> (trackId, &projectPositionSamples);
         player = newPlayer.get();
     }
 
@@ -136,6 +136,10 @@ void AudioEngine::prepareToPlay (int samplesPerBlockExpected, double sampleRate)
 
 void AudioEngine::getNextAudioBlock (const juce::AudioSourceChannelInfo& bufferToFill)
 {
+    // Ordering contract: projectPositionSamples must still hold THIS block's
+    // start sample while the mixer pulls each TrackPlayer, so each one can
+    // place its clip against the project timeline. The fetch_add that
+    // advances the clock below must stay after this call, never before it.
     mixer.getNextAudioBlock (bufferToFill);
 
     if (! projectPlaying.load (std::memory_order_relaxed))
@@ -187,7 +191,7 @@ void AudioEngine::recomputeProjectDuration()
 {
     double maxDuration = 0.0;
     for (auto& player : trackPlayers)
-        maxDuration = juce::jmax (maxDuration, player->getDuration());
+        maxDuration = juce::jmax (maxDuration, player->getProjectEndSeconds());
 
     if (deviceSampleRate > 0.0)
         projectDurationSamples.store ((int64_t) std::llround (maxDuration * deviceSampleRate),
