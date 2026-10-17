@@ -84,27 +84,25 @@ Git tag: `v0.0.4`
 
 Git tag: `v0.0.5`
 
-## Current planned milestone
+## Current milestone (implemented and tested; not yet merged/tagged)
 
 ### v0.0.6 — Clip / Region Model
 
 **Goal:** Separate the concept of a Track from the audio placed on that
 Track.
 
-Introduce a minimal Clip/Region data model so audio can eventually have:
+Introduced a minimal Clip/Region data model so audio can have:
 - a source file
 - a project start time
 - a source offset
 - a duration
 
-Architecture analysis and specialist research (`daw-researcher`,
-`audio-dsp-researcher`) are complete and reconciled into a recommended
-direction, but design is not yet finalized — see [DECISIONS.md](DECISIONS.md)
-(ADR-009 through ADR-013, all Proposed) and
-[ARCHITECTURE.md](ARCHITECTURE.md#proposed--under-design) for where this
-stands, and [STATUS.md](STATUS.md) for current phase. A concrete
-implementation design and Jacob's approval are still required before
-implementation begins.
+Implemented and manually tested (see [DECISIONS.md](DECISIONS.md), ADR-009
+through ADR-014, all Accepted, and [ARCHITECTURE.md](ARCHITECTURE.md) for
+the as-built design). Not yet committed/merged/tagged — see
+[STATUS.md](STATUS.md) for exact status. `Track` now holds at most one
+`Clip`; there is still no UI for placing a clip anywhere other than the
+whole file at project start 0.
 
 **Do NOT implement yet (out of scope for v0.0.6):**
 - clip dragging

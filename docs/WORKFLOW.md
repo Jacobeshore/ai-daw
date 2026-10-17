@@ -112,11 +112,16 @@ implementation code written.
 
 ## Command Center
 
-In practice, the Lead Architect role above is run from a dedicated
-"Command Center" session (separate from Claude Code, which acts as the
-Implementation Engineer). It reads this documentation to track project
-state, decides the next appropriate step when Jacob asks things like
-"continue" or "what do I do next?", and hands Jacob either exact terminal
-commands or an exact copy/paste prompt for Claude Code — never
-implementing, committing, merging, or tagging itself. See
-[COMMAND_CENTER.md](COMMAND_CENTER.md) for its full operating rules.
+In practice, the Lead Architect role above — and the Implementation
+Engineer role — are both run from one "Command Center" session. It reads
+and writes the real repository directly (same files, same `cmake`/`ninja`
+build, same git history), rather than handing a prompt to a separate tool.
+It reads this documentation to track project state, decides the next
+appropriate step when Jacob asks things like "continue" or "what do I do
+next?", and performs that step directly — analysis, research, implementation,
+build, or a specific git command — stating what it's about to do first when
+the step is consequential. It gives Jacob exact terminal commands only for
+what must genuinely happen on his side (running the built app, manual
+testing), and it never commits, merges, or tags without Jacob's explicit
+go-ahead for that specific action. See [COMMAND_CENTER.md](COMMAND_CENTER.md)
+for its full operating rules.

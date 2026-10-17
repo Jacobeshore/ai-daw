@@ -92,9 +92,9 @@ recommendations on substantial tasks, consult:
 - `docs/ROADMAP.md` — full milestone history and current/future planning
 - `docs/WORKFLOW.md` — how work moves from idea to committed code, and the
   roles involved
-- `docs/COMMAND_CENTER.md` — operating rules for the separate "Command
-  Center" session that plans and reviews work here; not read by Claude
-  Code itself
+- `docs/COMMAND_CENTER.md` — operating rules for the "Command Center"
+  session that plans, implements, and reviews work here directly (lead
+  architect and implementation environment in one session)
 
 `docs/` reflects the project as it evolves and should be kept in sync with
 reality; this file's rules above do not change as often and should not be

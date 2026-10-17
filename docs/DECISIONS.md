@@ -2,8 +2,16 @@
 
 Lightweight ADR log for this project. Only decisions that are already
 implemented, or explicitly approved by Jacob, are marked **Accepted**.
-Decisions still being designed for v0.0.6 are marked **Proposed** and must
-not be treated as final or as already implemented.
+Decisions still being designed are marked **Proposed** and must not be
+treated as final or as already implemented.
+
+ADR-009 through ADR-014 (the v0.0.6 Clip/Region work) were implemented per
+the approved final design and manually tested — single-track playback
+parity, multitrack sync, shorter-track EOF silence, backward seek past
+EOF, solo-in-place, mute/volume, add-track-blocked-while-playing, and the
+bad-file/cancel path all passed — and are marked **Accepted** below. As of
+this pass the changes are implemented and tested but not yet committed;
+see [docs/STATUS.md](STATUS.md) for exactly where things stand.
 
 ---
 
@@ -76,7 +84,7 @@ never briefly holds a dangling pointer during teardown.
 
 ## ADR-004 — TrackPlayer is the per-track playback layer
 
-**Status:** Accepted (v0.0.5)
+**Status:** Accepted (v0.0.5) — narrow scope superseded by ADR-014 (v0.0.6)
 
 **Context:** Each track needs its own file-reader-plus-transport chain that
 can be plugged into the mixer as one `AudioSource`.
@@ -185,8 +193,7 @@ milestone.
 
 ## ADR-009 — Clip is conceptually distinct from Track
 
-**Status:** Proposed — researched and reconciled; awaiting final
-implementation design and Jacob's approval
+**Status:** Accepted (v0.0.6, implemented and manually tested)
 
 **Context:** Through v0.0.5, `Track` conflates two things: the mixer
 channel (name, volume, pan, mute, solo) and the one audio file placed on
@@ -228,16 +235,15 @@ time `O + (P-S)`; `P >= S+D` → silence. `TimelineMapping` stays generic and
 unchanged. `WaveformDisplay` will eventually need to draw the clip over
 `[S, S+D]` in project time while rendering the underlying audio range
 `[O, O+D]`; click-to-seek stays global-project-time seeking, unchanged.
-None of this is implemented yet — see ADR-013 for how the real-time
-callback is expected to apply this mapping, and `docs/STATUS.md` for what
-still needs a concrete implementation design.
+Implemented in `Source/Clip.h` (plain struct) and `Source/Track.h`
+(`std::optional<Clip>`) — see ADR-014 for how `TrackPlayer` realizes the
+placement mapping.
 
 ---
 
 ## ADR-010 — v0.0.6 intentionally targets at most one playable Clip per Track
 
-**Status:** Proposed — researched and reconciled; awaiting final
-implementation design and Jacob's approval
+**Status:** Accepted (v0.0.6, implemented and manually tested)
 
 **Context:** The full generality of multiple clips per track — dragging,
 trimming, splitting, crossfades, snapping — is explicitly out of scope for
@@ -266,8 +272,7 @@ to later milestones, not designed now.
 
 ## ADR-011 — At most one Clip per Track is represented as zero-or-one, not a list
 
-**Status:** Proposed — researched and reconciled; awaiting final
-implementation design and Jacob's approval
+**Status:** Accepted (v0.0.6, implemented and manually tested)
 
 **Context:** The initial Claude Code proposal suggested `std::vector<Clip>`
 on `Track` while constraining v0.0.6 playback to a single clip. Reviewed
@@ -290,8 +295,7 @@ an accepted, explicit cost of keeping v0.0.6 minimal.
 
 ## ADR-012 — Bounded source playback via AudioSubsectionReader
 
-**Status:** Proposed — researched; awaiting final implementation design and
-Jacob's approval
+**Status:** Accepted (v0.0.6, implemented and manually tested)
 
 **Context:** A Clip plays only `[sourceOffsetSeconds, sourceOffsetSeconds +
 durationSeconds)` of its source file, not the whole file. `TrackPlayer`
@@ -313,14 +317,16 @@ reimplementing bounded-region reads; keeps the rest of the existing
 explicit handling (as `TrackPlayer` already does for
 `AudioFormatReaderSource` today), and the source file's native sample rate
 must still reach `AudioTransportSource` for its resampling, unchanged from
-current behavior. Not yet implemented or prototyped.
+current behavior. Implemented in `TrackPlayer::loadFile` exactly as
+designed; for v0.0.6's always-full-file clips the subsection reader is a
+transparent pass-through, confirmed via manual single-track playback
+parity testing.
 
 ---
 
 ## ADR-013 — Clip project-time boundaries are computed as block/clip sample overlap, in the real-time callback, without control-thread operations
 
-**Status:** Proposed — researched; awaiting final implementation design and
-Jacob's approval
+**Status:** Accepted (v0.0.6, implemented and manually tested)
 
 **Context:** JUCE's `AudioTransportSource` has no concept of the DAW's
 global project timeline (ADR-002), so a Clip's silence-before-start and
@@ -353,7 +359,51 @@ per ADR-009); the real-time path converts project-side values to
 project/output-device samples and source-side values to source-file
 samples via the file's native sample rate, mirroring the project's existing
 sample-based/seconds-based split (ADR-005) rather than conflating the two
-time domains. Exactly which layer performs this overlap computation —
-`TrackPlayer` itself, or a new layer between `AudioEngine` and
-`TrackPlayer` — is not yet decided; that is the specific open question the
-next (final) implementation-design pass needs to resolve.
+time domains. This overlap computation lives inside `TrackPlayer` itself,
+not a new layer — see ADR-014 for that decision and its rationale.
+
+---
+
+## ADR-014 — TrackPlayer owns single-clip playback and project-time placement, superseding ADR-004's narrow scope
+
+**Status:** Accepted (v0.0.6, implemented and manually tested)
+
+**Context:** ADR-004 scoped `TrackPlayer` to "does not know about the
+shared project timeline... gain only," written alongside v0.0.5's explicit
+limitation that all audio sources begin at project time 0. v0.0.6 exists
+specifically to remove that limitation, which raised an open question:
+should the new placement/overlap logic (ADR-013) live inside `TrackPlayer`,
+or in a new `AudioSource`-shaped layer between `AudioEngine` and
+`TrackPlayer`?
+
+**Decision:** `TrackPlayer` gains the placement responsibility directly —
+it holds the clip's project-time window, builds the bounded-source chain
+(ADR-012), and performs the block/clip overlap render (ADR-013) itself. No
+new layer is introduced. `TrackPlayer` becomes, in effect, "the playback of
+one Clip" rather than "the playback of one Track's whole file," while
+remaining one-per-Track (ADR-010, ADR-011).
+
+**Why:** For v0.0.6 the mapping Track : Clip : TrackPlayer is exactly
+1 : 1 : 1. A separate layer between `AudioEngine` and `TrackPlayer` would
+have no independent lifetime or multiplicity of its own — every instance
+would own exactly one `TrackPlayer` and be owned by exactly one slot in
+`AudioEngine`. That is the speculative abstraction `CLAUDE.md`'s
+development philosophy rules out ("do not create speculative abstractions
+for features that do not exist yet," "do not silently introduce... a new
+architectural layer"). ADR-004's "find another home for per-track DSP"
+consequence is about inserting *processing* into the signal path; clip
+placement inserts nothing — it decides whether/where the transport's
+existing output lands in the current block, which is a natural extension
+of what `TrackPlayer::setPosition` already does. The one new coupling this
+requires — `TrackPlayer` reading `AudioEngine`'s existing
+`projectPositionSamples` atomic via a read-only pointer handed in at
+construction — reuses the one sanctioned audio-thread/message-thread
+channel (ADR-005) rather than inventing a new one.
+
+**Consequences:** ADR-004 remains historically accurate for what shipped
+in v0.0.5, but its "gain only / no project timeline" scope no longer holds
+as of v0.0.6 — see ADR-004's status line. When multiple clips per track
+arrive in a later milestone, the likely refactor is a per-`Track` source
+owning multiple bounded readers and doing the overlap test per clip; at
+that point a dedicated layer would be justified by real (not speculative)
+multiplicity. That refactor is not designed now.
