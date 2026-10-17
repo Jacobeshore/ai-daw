@@ -4,16 +4,23 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
+#include <atomic>
 
-// One track's playback chain: a single audio file read through a transport.
-// Registered directly with AudioEngine's MixerAudioSource (deleteWhenRemoved
-// = false — AudioEngine owns the lifetime). Holds no mixing, pan, or effects
-// logic — gain only. Does not know about the shared project timeline; that
-// is coordinated externally by AudioEngine.
+// One track's playback chain: a bounded region of one audio file, read
+// through a transport, placed on the shared project timeline. Registered
+// directly with AudioEngine's MixerAudioSource (deleteWhenRemoved = false —
+// AudioEngine owns the lifetime). Holds no mixing, pan, or effects logic —
+// gain only.
+//
+// It is given a read-only pointer to AudioEngine's project sample clock so
+// that, each audio block, it can render only the portion of the block that
+// overlaps its clip's project-time window and leave the rest silent —
+// without touching the transport's play/stop state. The clip's source
+// offset/duration are represented by an AudioSubsectionReader in the chain.
 class TrackPlayer : public juce::AudioSource
 {
 public:
-    explicit TrackPlayer (const juce::Uuid& trackId);
+    TrackPlayer (const juce::Uuid& trackId, const std::atomic<int64_t>* projectClockSamples);
     ~TrackPlayer() override;
 
     juce::Uuid getTrackId() const;
@@ -29,10 +36,12 @@ public:
     void stop();
 
     bool isFileLoaded() const;
-    double getDuration() const;   // seconds
+    double getDuration() const;            // the clip's own duration, seconds
+    double getProjectEndSeconds() const;   // clip start + clip duration, seconds
 
-    // Transport position, in seconds. Does not itself resume playback.
-    void setPosition (double seconds);
+    // Seek target in project-timeline seconds. Mapped internally to a
+    // clip-local transport position. Does not itself resume playback.
+    void setPosition (double projectSeconds);
 
     void  setGain (float gain);
     float getGain() const;
@@ -43,12 +52,26 @@ public:
     void releaseResources() override;
 
 private:
+    // Recomputes clipStartSampleProject / clipEndSampleProject from the clip
+    // seconds and deviceSampleRate. Safe to call before the device rate is
+    // known (leaves the window empty until prepareToPlay runs).
+    void recomputeClipSampleWindow();
+
     juce::Uuid id;
+
+    // Non-owning; points at AudioEngine::projectPositionSamples. Read once at
+    // the top of every getNextAudioBlock to know this block's project start.
+    const std::atomic<int64_t>* projectClockSamples { nullptr };
 
     std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
     juce::AudioTransportSource                      transportSource;
 
-    double fileDuration { 0.0 };
+    double clipStartSeconds    { 0.0 };
+    double clipDurationSeconds { 0.0 };
+    double deviceSampleRate    { 0.0 };
+
+    int64_t clipStartSampleProject { 0 };
+    int64_t clipEndSampleProject   { 0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TrackPlayer)
 };

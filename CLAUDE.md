@@ -78,6 +78,29 @@ For significant architectural changes:
 - Do not automatically commit or tag changes unless explicitly asked.
 - Never rewrite Git history or perform destructive Git operations without explicit permission.
 
+## Project Documentation
+
+Permanent development rules live in this file. Evolving project knowledge —
+current state, architecture, decisions, and planning, which change as the
+project progresses — lives in `docs/` instead. Before making
+recommendations on substantial tasks, consult:
+
+- `docs/STATUS.md` — current branch, milestone, phase, and next action
+- `docs/ARCHITECTURE.md` — current implemented architecture, plus a
+  clearly labeled Proposed/Under Design section for work not yet built
+- `docs/DECISIONS.md` — architecture decision log (Accepted vs. Proposed)
+- `docs/ROADMAP.md` — full milestone history and current/future planning
+- `docs/WORKFLOW.md` — how work moves from idea to committed code, and the
+  roles involved
+- `docs/COMMAND_CENTER.md` — operating rules for the "Command Center"
+  session that plans, implements, and reviews work here directly (lead
+  architect and implementation environment in one session)
+
+`docs/` reflects the project as it evolves and should be kept in sync with
+reality; this file's rules above do not change as often and should not be
+rewritten to match a docs/ change or an implementation mistake — surface
+conflicts between this file and `docs/` instead of silently resolving them.
+
 ## Completed Milestones
 
 ### v0.0.1 — Basic Audio Playback

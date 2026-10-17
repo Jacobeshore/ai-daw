@@ -10,8 +10,10 @@ juce::Uuid Track::getId() const { return id; }
 juce::String Track::getName() const               { return name; }
 void         Track::setName (const juce::String& newName) { name = newName; }
 
-juce::File Track::getSourceFile() const           { return sourceFile; }
-void       Track::setSourceFile (const juce::File& file) { sourceFile = file; }
+bool Track::hasClip() const                        { return clip.has_value(); }
+const std::optional<Clip>& Track::getClip() const  { return clip; }
+void Track::setClip (Clip newClip)                 { clip = std::move (newClip); }
+void Track::clearClip()                            { clip.reset(); }
 
 float Track::getVolume() const        { return volume; }
 void  Track::setVolume (float newVolume) { volume = newVolume; }
