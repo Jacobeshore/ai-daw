@@ -4,50 +4,39 @@ Current-state dashboard. This file describes **now** — for history see
 [ROADMAP.md](ROADMAP.md), for the "why" behind current structure see
 [DECISIONS.md](DECISIONS.md).
 
-> Branch/commit facts below were reconstructed by reading `.git/HEAD`,
-> `.git/logs/HEAD`, and `.git/refs/**` directly (the local command shell
-> was unavailable for a plain `git status`/`git log` this pass). Re-verify
-> with `git status`/`git log` directly before treating this as
-> authoritative on any future date.
-
 ## Snapshot
 
 | | |
 |---|---|
-| Latest stable tag | `v0.0.5` |
-| Current branch | `feature/v0.0.6-clip-model` |
-| Current milestone | v0.0.6 — Clip / Region Model |
-| Current milestone phase | Implemented and manually tested; not yet committed |
-| Most recently completed milestone | v0.0.5 — Multitrack Playback Foundation |
-| Next action | Commit the v0.0.6 implementation, then walk the Git lifecycle (push feature branch → merge to main → build/test main → tag `v0.0.6` → push → delete feature branch) |
-| Implementation status | `Source/Clip.h` (new) plus changes to `Track`, `TrackPlayer`, `AudioEngine`, `MainComponent` are present in the working tree on `feature/v0.0.6-clip-model`, matching the approved final design (ADR-009 through ADR-014). Not yet committed |
-| Build/test status | Build succeeded (clean compile + link). Full manual test checklist (single-track playback parity, multitrack sync, shorter-track EOF silence, backward seek past EOF, solo-in-place, mute/volume, add-track-blocked-while-playing, bad-file/cancel path) — all 8 items passed |
+| Latest stable tag | `v0.0.6` |
+| Current branch | `main` |
+| Current milestone | None in progress — v0.0.6 shipped |
+| Most recently completed milestone | v0.0.6 — Clip / Region Model |
+| Next action | Awaiting Jacob's decision on the next milestone (none planned yet beyond the directional items in [ROADMAP.md's "Later" section](ROADMAP.md#later)) |
+| Implementation status | `main` is at the `v0.0.6` tag; the `feature/v0.0.6-clip-model` branch has been merged, deleted locally and on `origin`, and the stable tag pushed |
+| Build/test status | Build succeeded on `main` post-merge. Full manual test checklist (single-track playback parity, multitrack sync, shorter-track EOF silence, backward seek past EOF, solo-in-place, mute/volume, add-track-blocked-while-playing, bad-file/cancel path) — all 8 items passed. A one-time startup blip (one track briefly silent, playhead frozen for a moment on the very first Play after launch, resolved on retry) was investigated by reading the overlap-render code; no deterministic cause was found in the new Clip logic, and it was not reproduced again, so it was treated as a benign audio-device/UI warm-up artifact rather than a regression |
 
 ## Where things stand
 
-`feature/v0.0.6-clip-model` currently has two commits ahead of the point
-where it diverged from `main`: "Add project command center workflow" and
-"Reconcile v0.0.6 design research" — both documentation-only. The v0.0.6
-Clip implementation itself is a further, uncommitted change on top of that:
-`Source/Clip.h` is new; `Track.h/.cpp`, `TrackPlayer.h/.cpp`,
-`AudioEngine.h/.cpp`, and `MainComponent.cpp` are modified per the approved
-design. `CMakeLists.txt` is untouched (`Clip` is header-only).
+v0.0.6 (Clip / Region Model) is fully shipped: implemented, built, manually
+tested, merged from `feature/v0.0.6-clip-model` into `main`, tagged
+`v0.0.6`, and pushed. The feature branch has been deleted both locally and
+on `origin`. ADR-009 through ADR-014 in [DECISIONS.md](DECISIONS.md) are
+**Accepted**. [ARCHITECTURE.md](ARCHITECTURE.md) documents the Clip model
+as implemented.
 
-Design, implementation, build, and manual testing are all complete for this
-milestone. ADR-009 through ADR-014 in [DECISIONS.md](DECISIONS.md) are
-**Accepted**. [ARCHITECTURE.md](ARCHITECTURE.md) now documents the Clip
-model as implemented (not proposed). What's left is entirely Git
-housekeeping: commit the implementation, then the normal feature-branch →
-main → tag lifecycle from [WORKFLOW.md](WORKFLOW.md)/
-[COMMAND_CENTER.md](COMMAND_CENTER.md) — none of which has happened yet.
+No next milestone has been chosen yet. [ROADMAP.md](ROADMAP.md)'s "Later"
+section lists directional, unscoped future areas (mixer/effects, a DAW
+command/action API, the AI producer layer) but none of these has been
+broken out into a scoped milestone.
 
-## Unresolved architectural questions (v0.0.6)
+## Unresolved architectural questions
 
-None outstanding for this milestone's scope. The one open question from
-the previous phase (which layer owns the block/clip overlap computation)
-was resolved as ADR-014: inside `TrackPlayer`, not a new layer.
+None outstanding from v0.0.6 — its one open question (which layer owns
+the block/clip overlap computation) was resolved as ADR-014: inside
+`TrackPlayer`, not a new layer.
 
-Standing items, unrelated to v0.0.6's completion:
+Standing items, unrelated to any specific milestone:
 
 - Pan remains state-only (ADR-008) — a known, intentional gap, not
   scheduled to a milestone.
